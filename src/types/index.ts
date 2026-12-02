@@ -7,21 +7,26 @@ export type ReportableStatus = Exclude<AvailabilityStatus, "unknown">;
 export type Facility = "wifi" | "computers" | "air_conditioning" | "power_outlets";
 export type StatusSource = "student_report" | "official" | "none";
 
-export const ROOM_TYPES: readonly RoomType[] = ["study_room", "classroom", "computer_lab"];
-export const AVAILABILITY_STATUSES: readonly AvailabilityStatus[] = [
+export const ROOM_TYPES = ["study_room", "classroom", "computer_lab"] as const;
+export const AVAILABILITY_STATUSES = [
   "available",
   "occupied",
   "unavailable",
   "unknown",
-];
-export const REPORTABLE_STATUSES: readonly ReportableStatus[] = ["available", "occupied", "unavailable"];
-export const FACILITIES: readonly Facility[] = ["wifi", "computers", "air_conditioning", "power_outlets"];
+] as const;
+export const REPORTABLE_STATUSES = ["available", "occupied", "unavailable"] as const;
+export const FACILITIES = ["wifi", "computers", "air_conditioning", "power_outlets"] as const;
 
 export interface Building {
   id: string;
   name: string;
   description: string | null;
   location: string | null;
+}
+
+export interface BuildingSummary extends Building {
+  totalRooms: number;
+  availableRooms: number;
 }
 
 export interface Room {
