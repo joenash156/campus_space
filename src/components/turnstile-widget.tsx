@@ -34,11 +34,15 @@ function loadScript(): Promise<void> {
 
 /** Turnstile error codes that mean "this site address isn't allowed for the key". */
 function explain(code: string | null): string {
-  if (code?.startsWith("1102") || code === "110100" || code === "110110") {
-    return `The bot check isn't set up for ${window.location.hostname}. Add this address to the Turnstile widget's hostnames in Cloudflare.`;
+  const ref = code && code !== "load" ? ` (Turnstile error ${code})` : "";
+  if (code === "110200") {
+    return `The bot check isn't allowed on ${window.location.hostname}. Add this exact hostname to the Turnstile widget in Cloudflare${ref}.`;
+  }
+  if (code === "110100" || code === "110110" || code?.startsWith("1101")) {
+    return `The bot check's site key is invalid or doesn't match a Turnstile widget. Check NEXT_PUBLIC_TURNSTILE_SITE_KEY and redeploy${ref}.`;
   }
   if (code === "load") return "The bot check couldn't load. Check your connection or turn off content blockers, then try again.";
-  return "The bot check didn't complete. Reload the page and try again.";
+  return `The bot check didn't complete. Reload the page and try again${ref}.`;
 }
 
 export type TurnstileStatus = "loading" | "ready" | "error";
