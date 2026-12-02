@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Resend } from "resend";
+import type { RowDataPacket } from "mysql2/promise";
 import { getDatabasePool } from "@/lib/recommend/room-source";
 
 type EmailRoom = Pick<import("@/lib/recommend/types").CampusRoom, "name" | "buildingName" | "floor" | "capacity">;
@@ -64,7 +65,7 @@ export async function notifySubscribers(roomId: string): Promise<void> {
   const database = getDatabasePool();
   if (!database || !getResend() || !process.env.RESEND_FROM_EMAIL) return;
 
-  type SubscriberRow = { id: string; email: string; name: string; buildingName: string; floor: number; capacity: number };
+  type SubscriberRow = RowDataPacket & { id: string; email: string; name: string; buildingName: string; floor: number; capacity: number };
   const [rows] = await database.execute<SubscriberRow[]>(
     `SELECT s.id, s.email, r.name, b.name AS buildingName, r.floor, r.capacity
      FROM notification_subscriptions s

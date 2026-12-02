@@ -47,7 +47,7 @@ export function recommendFallback(query: string, rooms: CampusRoom[]): Recommend
 
   return rooms
     .map((room) => {
-      let score = AVAILABILITY_SCORE[room.status] * 20;
+      let score = AVAILABILITY_SCORE[room.status] * 30;
       const reasons: string[] = [];
       if (room.status === "available") reasons.push("currently reported available");
       else if (room.status === "unknown") reasons.push("availability is unverified");
@@ -56,27 +56,22 @@ export function recommendFallback(query: string, rooms: CampusRoom[]): Recommend
 
       if (capacity !== undefined) {
         if (room.capacity >= capacity) {
-          score += 25 + Math.max(0, 10 - (room.capacity - capacity));
+          score += 15;
           reasons.push(`fits your group of ${capacity}`);
         } else {
-          score -= 25 + Math.min(15, capacity - room.capacity);
           reasons.push(`capacity ${room.capacity} is below your group of ${capacity}`);
         }
       }
       if (type) {
         if (room.roomType === type) {
-          score += 15;
+          score += 5;
           reasons.push(type === "study_room" ? "matches your quiet study request" : `matches your ${type.replaceAll("_", " ")} request`);
-        } else {
-          score -= 12;
         }
       }
       for (const facility of facilities) {
         if (room.facilities.includes(facility)) {
-          score += 8;
+          score += 2;
           reasons.push(`has ${facility.replaceAll("_", " ")}`);
-        } else {
-          score -= 4;
         }
       }
 

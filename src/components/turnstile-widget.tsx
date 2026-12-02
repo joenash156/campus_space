@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Script from "next/script";
 
 type TurnstileRenderOptions = {
   sitekey: string;
@@ -29,6 +30,7 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onTokenRef = useRef(onToken);
   const [error, setError] = useState<string | null>(null);
+  const [scriptReady, setScriptReady] = useState(false);
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   useEffect(() => {
@@ -41,13 +43,9 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
       return;
     }
 
-    let cancelled = false;
     let widgetId: string | undefined;
-    let script: HTMLScriptElement | null = null;
-
-    const renderWidget = () => {
-      const container = containerRef.current;
-      if (cancelled || !container || !window.turnstile || widgetId) return;
+    const container = containerRef.current;
+    if (scriptReady && container && window.turnstile && !widgetId) {
       widgetId = window.turnstile.render(container, {
         sitekey: siteKey,
         callback: (token) => onTokenRef.current(token),
@@ -58,37 +56,24 @@ export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
         },
       });
       setError(null);
-    };
-
-    if (window.turnstile) {
-      renderWidget();
-    } else {
-      script = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
-      if (!script) {
-        script = document.createElement("script");
-        script.id = SCRIPT_ID;
-        script.src = SCRIPT_URL;
-        script.async = true;
-        script.defer = true;
-        document.head.append(script);
-      }
-      script.addEventListener("load", renderWidget);
-      script.addEventListener("error", () => {
-        if (!cancelled) setError("Verification could not load. Please try again.");
-      });
     }
 
     return () => {
-      cancelled = true;
-      script?.removeEventListener("load", renderWidget);
       if (widgetId) window.turnstile?.remove(widgetId);
     };
-  }, [siteKey]);
+  }, [siteKey, scriptReady]);
 
   if (!siteKey) return null;
 
   return (
     <div>
+      <Script
+        id={SCRIPT_ID}
+        src={SCRIPT_URL}
+        strategy="afterInteractive"
+        onReady={() => setScriptReady(true)}
+        onError={() => setError("Verification could not load. Please try again.")}
+      />
       <div ref={containerRef} />
       {error && <p role="status" className="mt-2 text-sm text-red-600">{error}</p>}
     </div>
