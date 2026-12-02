@@ -1,36 +1,32 @@
 import Link from "next/link";
 import {
-  formatFacility,
-  formatRelativeTime,
-  formatRoomType,
-  type Facility,
-  type Room,
-} from "@/lib/client-api";
+  ArrowRight,
+  Building2,
+  Clock,
+  Layers,
+  Monitor,
+  PlugZap,
+  ShieldCheck,
+  Users,
+  Wifi,
+  Wind,
+} from "lucide-react";
+import { formatFacility, formatRoomType } from "@/lib/client-api";
+import { timeAgo } from "@/lib/freshness";
+import type { Facility, Room } from "@/types";
 import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
 import { StatusBadge } from "./ui/status-badge";
-import {
-  ArrowRightIcon,
-  Building2Icon,
-  ClockIcon,
-  LayersIcon,
-  MonitorIcon,
-  PlugZapIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-  WifiIcon,
-  WindIcon,
-} from "./ui/icons";
 
 interface RoomCardProps {
   room: Room;
 }
 
 const FACILITY_ICONS: Record<Facility, React.ComponentType<{ className?: string }>> = {
-  wifi: WifiIcon,
-  computers: MonitorIcon,
-  air_conditioning: WindIcon,
-  power_outlets: PlugZapIcon,
+  wifi: Wifi,
+  computers: Monitor,
+  air_conditioning: Wind,
+  power_outlets: PlugZap,
 };
 
 export function RoomCard({ room }: RoomCardProps) {
@@ -47,11 +43,11 @@ export function RoomCard({ room }: RoomCardProps) {
                 {room.name}
               </h3>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                <Building2Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <span className="truncate">{room.buildingName}</span>
                 <span aria-hidden="true">&middot;</span>
                 <span className="inline-flex shrink-0 items-center gap-1">
-                  <LayersIcon className="h-3 w-3 text-slate-400" />
+                  <Layers className="h-3 w-3 text-slate-400" />
                   Floor {room.floor}
                 </span>
               </p>
@@ -62,7 +58,7 @@ export function RoomCard({ room }: RoomCardProps) {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{formatRoomType(room.roomType)}</Badge>
             <Badge variant="subtle">
-              <UsersIcon className="h-3 w-3 text-slate-500" />
+              <Users className="h-3 w-3 text-slate-500" />
               {room.capacity} seats
             </Badge>
             {room.isStale ? (
@@ -73,7 +69,7 @@ export function RoomCard({ room }: RoomCardProps) {
               <Badge variant="info">Student-reported</Badge>
             ) : room.source === "official" ? (
               <Badge variant="outline" className="border-emerald-200 bg-emerald-50/70 text-emerald-700">
-                <ShieldCheckIcon className="h-3 w-3" />
+                <ShieldCheck className="h-3 w-3" />
                 Verified
               </Badge>
             ) : null}
@@ -98,12 +94,12 @@ export function RoomCard({ room }: RoomCardProps) {
 
         <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5">
-            <ClockIcon className="h-3.5 w-3.5 text-slate-400" />
-            {formatRelativeTime(room.lastReportedAt)}
+            <Clock className="h-3.5 w-3.5 text-slate-400" />
+            {room.lastReportedAt ? `Updated ${timeAgo(room.lastReportedAt)}` : "Never reported"}
           </span>
           <span className="inline-flex items-center gap-1 font-medium text-blue-600 transition-transform group-hover:translate-x-0.5">
             View details
-            <ArrowRightIcon className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </span>
         </div>
       </Card>

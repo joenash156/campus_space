@@ -1,25 +1,25 @@
 "use client";
 
+import {
+  Monitor,
+  PlugZap,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Wifi,
+  Wind,
+} from "lucide-react";
 import type {
   AvailabilityStatus,
   Building,
   Facility,
   RoomFilters,
   RoomType,
-} from "@/lib/client-api";
+} from "@/types";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
-import {
-  MonitorIcon,
-  PlugZapIcon,
-  RotateCcwIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  WifiIcon,
-  WindIcon,
-} from "./ui/icons";
 
 interface FiltersProps {
   filters: RoomFilters;
@@ -33,10 +33,10 @@ const FACILITY_OPTIONS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: "wifi", label: "Wi-Fi", icon: WifiIcon },
-  { id: "computers", label: "Computers", icon: MonitorIcon },
-  { id: "air_conditioning", label: "Air Conditioning", icon: WindIcon },
-  { id: "power_outlets", label: "Power Outlets", icon: PlugZapIcon },
+  { id: "wifi", label: "Wi-Fi", icon: Wifi },
+  { id: "computers", label: "Computers", icon: Monitor },
+  { id: "air_conditioning", label: "Air Conditioning", icon: Wind },
+  { id: "power_outlets", label: "Power Outlets", icon: PlugZap },
 ];
 
 export function Filters({ filters, buildings, onChange, onReset }: FiltersProps) {
@@ -63,7 +63,7 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <SlidersHorizontalIcon className="h-4 w-4 text-slate-500" />
+            <SlidersHorizontal className="h-4 w-4 text-slate-500" />
             <h2 className="text-sm font-semibold text-slate-900">Search &amp; Filter Spaces</h2>
             {activeFilterCount > 0 ? (
               <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
@@ -73,7 +73,7 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
           </div>
           {activeFilterCount > 0 ? (
             <Button variant="ghost" size="sm" onClick={onReset}>
-              <RotateCcwIcon className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Reset filters
             </Button>
           ) : null}
@@ -84,7 +84,7 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
             <label htmlFor="room-search" className="sr-only">
               Search rooms or buildings
             </label>
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               id="room-search"
               type="search"
@@ -121,7 +121,10 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
               id="filter-type"
               value={filters.roomType ?? ""}
               onChange={(e) =>
-                onChange({ ...filters, roomType: e.target.value as RoomType | "" })
+                onChange({
+                  ...filters,
+                  roomType: e.target.value ? (e.target.value as RoomType) : undefined,
+                })
               }
             >
               <option value="">All room types</option>
@@ -146,7 +149,7 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
                 const raw = e.target.value;
                 onChange({
                   ...filters,
-                  minCapacity: raw === "" ? "" : Math.max(1, Number(raw)),
+                  minCapacity: raw === "" ? undefined : Math.max(1, Number(raw)),
                 });
               }}
               placeholder="Min seats"
@@ -163,7 +166,7 @@ export function Filters({ filters, buildings, onChange, onReset }: FiltersProps)
               onChange={(e) =>
                 onChange({
                   ...filters,
-                  status: e.target.value as AvailabilityStatus | "",
+                  status: e.target.value ? (e.target.value as AvailabilityStatus) : undefined,
                 })
               }
             >

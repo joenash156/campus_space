@@ -1,35 +1,25 @@
 "use client";
 
+import { AlertCircle, RotateCcw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Filters } from "@/components/filters";
 import { RoomCard } from "@/components/room-card";
 import { StatsCards } from "@/components/stats-cards";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  AlertCircleIcon,
-  RotateCcwIcon,
-  SearchIcon,
-} from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ApiClientError,
   fetchBuildings,
   fetchRooms,
   fetchStats,
-  type Building,
-  type DashboardStats,
-  type Room,
-  type RoomFilters,
 } from "@/lib/client-api";
+import type { Building, DashboardStats, Room, RoomFilters } from "@/types";
 
 const INITIAL_FILTERS: RoomFilters = {
   q: "",
   buildingId: "",
-  roomType: "",
-  minCapacity: "",
   facilities: [],
-  status: "",
 };
 
 export default function DashboardPage() {
@@ -172,14 +162,14 @@ export default function DashboardPage() {
         {error ? (
           <Card className="flex flex-col items-center justify-center p-10 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-              <AlertCircleIcon className="h-5 w-5" />
+              <AlertCircle className="h-5 w-5" />
             </div>
             <h3 className="mt-3 text-base font-semibold text-slate-900">
               Could not load study spaces
             </h3>
             <p className="mt-1 max-w-md text-sm text-slate-500">{error}</p>
             <Button variant="outline" className="mt-4" onClick={handleRetry}>
-              <RotateCcwIcon className="h-4 w-4" />
+              <RotateCcw className="h-4 w-4" />
               Try again
             </Button>
           </Card>
@@ -213,7 +203,7 @@ export default function DashboardPage() {
         ) : rooms.length === 0 ? (
           <Card className="flex flex-col items-center justify-center p-10 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-              <SearchIcon className="h-5 w-5" />
+              <Search className="h-5 w-5" />
             </div>
             <h3 className="mt-3 text-base font-semibold text-slate-900">
               No rooms match your filters
@@ -222,7 +212,7 @@ export default function DashboardPage() {
               Try widening your capacity, clearing facility requirements, or switching buildings.
             </p>
             <Button variant="outline" className="mt-4" onClick={handleReset}>
-              <RotateCcwIcon className="h-4 w-4" />
+              <RotateCcw className="h-4 w-4" />
               Reset filters
             </Button>
           </Card>

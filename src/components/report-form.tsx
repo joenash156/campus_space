@@ -1,16 +1,12 @@
 "use client";
 
+import { AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
-import {
-  ApiClientError,
-  submitRoomReport,
-  type AvailabilityStatus,
-  type Room,
-} from "@/lib/client-api";
+import { toast } from "sonner";
+import { ApiClientError, submitRoomReport } from "@/lib/client-api";
+import type { AvailabilityStatus, ReportableStatus, Room } from "@/types";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { toast } from "./ui/toaster";
-import { AlertCircleIcon, AlertTriangleIcon, CheckCircle2Icon } from "./ui/icons";
 
 interface ReportFormProps {
   roomId: string;
@@ -19,7 +15,7 @@ interface ReportFormProps {
 }
 
 const REPORT_ACTIONS: Array<{
-  status: Exclude<AvailabilityStatus, "unknown">;
+  status: ReportableStatus;
   label: string;
   description: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -29,7 +25,7 @@ const REPORT_ACTIONS: Array<{
     status: "available",
     label: "Available",
     description: "Seats are open right now",
-    icon: CheckCircle2Icon,
+    icon: CheckCircle2,
     buttonClass:
       "border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100 hover:border-emerald-300",
   },
@@ -37,7 +33,7 @@ const REPORT_ACTIONS: Array<{
     status: "occupied",
     label: "Occupied",
     description: "Full or class in session",
-    icon: AlertCircleIcon,
+    icon: AlertCircle,
     buttonClass:
       "border-rose-200 bg-rose-50/70 text-rose-900 hover:bg-rose-100 hover:border-rose-300",
   },
@@ -45,31 +41,31 @@ const REPORT_ACTIONS: Array<{
     status: "unavailable",
     label: "Temporarily unavailable",
     description: "Locked, cleaning, or maintenance",
-    icon: AlertTriangleIcon,
+    icon: AlertTriangle,
     buttonClass:
       "border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100 hover:border-amber-300",
   },
 ];
 
 export function ReportForm({ roomId, currentStatus, onReported }: ReportFormProps) {
-  const [submittingStatus, setSubmittingStatus] = useState<
-    Exclude<AvailabilityStatus, "unknown"> | null
-  >(null);
+  const [submittingStatus, setSubmittingStatus] = useState<ReportableStatus | null>(null);
   const [turnstileToken] = useState("dev");
 
-  async function handleReport(status: Exclude<AvailabilityStatus, "unknown">) {
+  async function handleReport(status: ReportableStatus) {
     if (submittingStatus) return;
     setSubmittingStatus(status);
     try {
       const { room } = await submitRoomReport(roomId, status, turnstileToken);
-      toast.success("Availability updated", `Marked as ${status.replace("_", " ")}.`);
+      toast.success("Availability updated", {
+        description: `Marked as ${status === "unavailable" ? "temporarily unavailable" : status}.`,
+      });
       onReported?.(room);
     } catch (err) {
       const message =
         err instanceof ApiClientError
           ? err.message
           : "Could not submit your report. Please try again.";
-      toast.error("Report failed", message);
+      toast.error("Report failed", { description: message });
     } finally {
       setSubmittingStatus(null);
     }

@@ -1,12 +1,7 @@
-import type { DashboardStats } from "@/lib/client-api";
+import { Building2, CheckCircle2, Clock, Users } from "lucide-react";
+import type { DashboardStats } from "@/types";
 import { Card } from "./ui/card";
 import { Skeleton } from "./ui/skeleton";
-import {
-  Building2Icon,
-  CheckCircle2Icon,
-  ClockIcon,
-  UsersIcon,
-} from "./ui/icons";
 
 interface StatsCardsProps {
   stats: DashboardStats | null;
@@ -36,28 +31,28 @@ export function StatsCards({ stats, loading = false }: StatsCardsProps) {
       label: "Total Spaces",
       value: stats?.total ?? 0,
       hint: "Registered across campus",
-      icon: Building2Icon,
+      icon: Building2,
       iconWrap: "bg-slate-100 text-slate-700",
     },
     {
       label: "Available Now",
       value: stats?.available ?? 0,
       hint: "Ready for study",
-      icon: CheckCircle2Icon,
+      icon: CheckCircle2,
       iconWrap: "bg-emerald-50 text-emerald-700",
     },
     {
       label: "Occupied",
       value: stats?.occupied ?? 0,
       hint: "Currently in use",
-      icon: UsersIcon,
+      icon: Users,
       iconWrap: "bg-rose-50 text-rose-700",
     },
     {
       label: "Recently Reported",
       value: stats?.recentlyReported ?? 0,
       hint: "Updated within 15 min",
-      icon: ClockIcon,
+      icon: Clock,
       iconWrap: "bg-blue-50 text-blue-700",
     },
   ];

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2Icon, ClockIcon } from "./ui/icons";
+import { Building2, Clock } from "lucide-react";
 
 export function Nav() {
   return (
@@ -7,7 +7,7 @@ export function Nav() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
         <Link href="/" className="group flex items-center gap-3 focus-visible:outline-none">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs transition-colors group-hover:bg-blue-700">
-            <Building2Icon className="h-5 w-5" />
+            <Building2 className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -26,7 +26,7 @@ export function Nav() {
 
         <nav aria-label="Primary" className="flex items-center gap-3">
           <div className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 md:flex">
-            <ClockIcon className="h-3.5 w-3.5 text-slate-500" />
+            <Clock className="h-3.5 w-3.5 text-slate-500" />
             <span>Reports stay fresh for 15 min</span>
           </div>
           <Link

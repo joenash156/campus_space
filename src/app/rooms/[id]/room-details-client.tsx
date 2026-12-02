@@ -1,5 +1,19 @@
 "use client";
 
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  Clock,
+  Layers,
+  Monitor,
+  PlugZap,
+  RotateCcw,
+  ShieldCheck,
+  Users,
+  Wifi,
+  Wind,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -7,38 +21,22 @@ import { ReportForm } from "@/components/report-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  AlertCircleIcon,
-  ArrowLeftIcon,
-  Building2Icon,
-  ClockIcon,
-  LayersIcon,
-  MonitorIcon,
-  PlugZapIcon,
-  RotateCcwIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-  WifiIcon,
-  WindIcon,
-} from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ApiClientError,
   fetchRoomDetails,
   formatFacility,
-  formatRelativeTime,
   formatRoomType,
-  type AvailabilityReport,
-  type Facility,
-  type Room,
 } from "@/lib/client-api";
+import { timeAgo } from "@/lib/freshness";
+import type { AvailabilityReport, Facility, Room } from "@/types";
 
 const FACILITY_ICONS: Record<Facility, React.ComponentType<{ className?: string }>> = {
-  wifi: WifiIcon,
-  computers: MonitorIcon,
-  air_conditioning: WindIcon,
-  power_outlets: PlugZapIcon,
+  wifi: Wifi,
+  computers: Monitor,
+  air_conditioning: Wind,
+  power_outlets: PlugZap,
 };
 
 function formatTimestamp(iso: string | null): string {
@@ -139,12 +137,12 @@ export function RoomDetailsClient() {
           href="/"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
         >
-          <ArrowLeftIcon className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Back to all spaces
         </Link>
         <Card className="flex flex-col items-center justify-center p-10 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-            <AlertCircleIcon className="h-5 w-5" />
+            <AlertCircle className="h-5 w-5" />
           </div>
           <h1 className="mt-3 text-lg font-semibold text-slate-900">
             {error ?? "Room not found"}
@@ -154,7 +152,7 @@ export function RoomDetailsClient() {
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
             <Button variant="outline" onClick={handleRetry}>
-              <RotateCcwIcon className="h-4 w-4" />
+              <RotateCcw className="h-4 w-4" />
               Retry
             </Button>
             <Link
@@ -176,7 +174,7 @@ export function RoomDetailsClient() {
           href="/"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
         >
-          <ArrowLeftIcon className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Back to all spaces
         </Link>
       </div>
@@ -192,12 +190,12 @@ export function RoomDetailsClient() {
             </div>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <Building2Icon className="h-4 w-4 text-slate-400" />
+                <Building2 className="h-4 w-4 text-slate-400" />
                 {room.buildingName}
               </span>
               <span aria-hidden="true">&middot;</span>
               <span className="inline-flex items-center gap-1">
-                <LayersIcon className="h-4 w-4 text-slate-400" />
+                <Layers className="h-4 w-4 text-slate-400" />
                 Floor {room.floor}
               </span>
             </p>
@@ -210,15 +208,17 @@ export function RoomDetailsClient() {
               <Badge variant="info">Student-reported</Badge>
             ) : room.source === "official" ? (
               <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
-                <ShieldCheckIcon className="h-3.5 w-3.5" />
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Officially verified
               </Badge>
             ) : (
               <Badge variant="subtle">No reports yet</Badge>
             )}
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-              <ClockIcon className="h-3.5 w-3.5 text-slate-400" />
-              {formatRelativeTime(room.lastReportedAt)} ({formatTimestamp(room.lastReportedAt)})
+              <Clock className="h-3.5 w-3.5 text-slate-400" />
+              {room.lastReportedAt
+                ? `Updated ${timeAgo(room.lastReportedAt)} (${formatTimestamp(room.lastReportedAt)})`
+                : "Never reported"}
             </span>
           </div>
         </div>
@@ -237,7 +237,7 @@ export function RoomDetailsClient() {
               Maximum Capacity
             </p>
             <p className="mt-1 inline-flex items-center gap-1.5 text-base font-semibold text-slate-900">
-              <UsersIcon className="h-4 w-4 text-slate-500" />
+              <Users className="h-4 w-4 text-slate-500" />
               {room.capacity} seats
             </p>
           </div>

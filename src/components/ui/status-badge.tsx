@@ -1,4 +1,4 @@
-import type { AvailabilityStatus } from "@/lib/client-api";
+import type { AvailabilityStatus } from "@/types";
 
 interface StatusBadgeProps {
   status: AvailabilityStatus;
