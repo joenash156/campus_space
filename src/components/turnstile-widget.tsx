@@ -1,81 +1,71 @@
 "use client";
-
-import { useEffect, useRef, useState } from "react";
-import Script from "next/script";
-
-type TurnstileRenderOptions = {
-  sitekey: string;
-  callback: (token: string) => void;
-  "expired-callback": () => void;
-  "error-callback": () => void;
-};
+import { useEffect, useRef } from "react";
 
 declare global {
   interface Window {
     turnstile?: {
-      render: (container: HTMLElement, options: TurnstileRenderOptions) => string;
-      remove: (widgetId: string) => void;
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      reset: (id?: string) => void;
+      remove: (id: string) => void;
     };
+    __turnstileLoading?: Promise<void>;
   }
 }
 
-type TurnstileWidgetProps = {
-  onToken: (token: string) => void;
-};
+const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
-const SCRIPT_ID = "cloudflare-turnstile-api";
-const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+function loadScript(): Promise<void> {
+  if (window.turnstile) return Promise.resolve();
+  window.__turnstileLoading ??= new Promise<void>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = SCRIPT_SRC;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("Turnstile failed to load"));
+    document.head.appendChild(s);
+  });
+  return window.__turnstileLoading;
+}
 
-export function TurnstileWidget({ onToken }: TurnstileWidgetProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const onTokenRef = useRef(onToken);
-  const [error, setError] = useState<string | null>(null);
-  const [scriptReady, setScriptReady] = useState(false);
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-
+/**
+ * Cloudflare Turnstile. Invisible unless Cloudflare needs the visitor to interact.
+ * Without a site key (local dev) it reports the token "dev"; the server only accepts
+ * that when TURNSTILE_SECRET_KEY is also unset outside production.
+ * Remount (change `key`) to get a fresh single-use token.
+ */
+export function TurnstileWidget({ onToken }: { onToken: (token: string | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onToken);
   useEffect(() => {
-    onTokenRef.current = onToken;
+    cb.current = onToken;
   }, [onToken]);
 
   useEffect(() => {
-    if (!siteKey) {
-      onTokenRef.current("dev");
+    if (!SITE_KEY) {
+      cb.current("dev");
       return;
     }
-
     let widgetId: string | undefined;
-    const container = containerRef.current;
-    if (scriptReady && container && window.turnstile && !widgetId) {
-      widgetId = window.turnstile.render(container, {
-        sitekey: siteKey,
-        callback: (token) => onTokenRef.current(token),
-        "expired-callback": () => onTokenRef.current(""),
-        "error-callback": () => {
-          onTokenRef.current("");
-          setError("Verification could not load. Please try again.");
-        },
-      });
-      setError(null);
-    }
-
+    let cancelled = false;
+    loadScript()
+      .then(() => {
+        if (cancelled || !ref.current || !window.turnstile) return;
+        widgetId = window.turnstile.render(ref.current, {
+          sitekey: SITE_KEY,
+          appearance: "interaction-only",
+          theme: "light",
+          callback: (t: string) => cb.current(t),
+          "expired-callback": () => cb.current(null),
+          "error-callback": () => cb.current(null),
+        });
+      })
+      .catch(() => cb.current(null));
     return () => {
-      if (widgetId) window.turnstile?.remove(widgetId);
+      cancelled = true;
+      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
     };
-  }, [siteKey, scriptReady]);
+  }, []);
 
-  if (!siteKey) return null;
-
-  return (
-    <div>
-      <Script
-        id={SCRIPT_ID}
-        src={SCRIPT_URL}
-        strategy="afterInteractive"
-        onReady={() => setScriptReady(true)}
-        onError={() => setError("Verification could not load. Please try again.")}
-      />
-      <div ref={containerRef} />
-      {error && <p role="status" className="mt-2 text-sm text-red-600">{error}</p>}
-    </div>
-  );
+  return <div ref={ref} className="empty:hidden" />;
 }

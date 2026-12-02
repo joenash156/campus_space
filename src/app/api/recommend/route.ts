@@ -1,42 +1,26 @@
-import { z } from "zod";
-import { getRecommendations } from "@/lib/recommend/ai";
-import { listRoomsForRecommendations } from "@/lib/recommend/room-source";
+import { fail, getClientIp, ok } from "@/lib/api-response";
+import { listRooms } from "@/lib/queries/rooms";
 import { rateLimit } from "@/lib/rate-limit";
-
-const requestSchema = z.object({ query: z.string().trim().min(3).max(500) });
-
-function clientIp(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || request.headers.get("x-real-ip")
-    || "unknown";
-}
+import { recommend } from "@/lib/recommend/ai";
+import { recommendBodySchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
-  const ip = clientIp(request);
-  if (!rateLimit(`ai:${ip}`, 10, 60_000)) {
-    return Response.json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many requests. Please try again shortly." } }, { status: 429 });
-  }
-
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return Response.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Request body must be valid JSON." } }, { status: 400 });
-  }
-
-  const parsed = requestSchema.safeParse(payload);
+  const body = await request.json().catch(() => null);
+  const parsed = recommendBodySchema.safeParse(body);
   if (!parsed.success) {
-    return Response.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Query must contain 3 to 500 characters." } }, { status: 400 });
+    return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Describe the space you need.", 400);
+  }
+
+  const ip = getClientIp(request);
+  if (!rateLimit(`ai:${ip}`, 10, 60_000)) {
+    return fail("RATE_LIMITED", "Too many searches. Wait a minute and try again.", 429);
   }
 
   try {
-    const rooms = await listRoomsForRecommendations();
-    if (!rooms) {
-      return Response.json({ ok: false, error: { code: "SERVER_ERROR", message: "Room recommendations are temporarily unavailable." } }, { status: 503 });
-    }
-    const data = await getRecommendations(parsed.data.query, rooms);
-    return Response.json({ ok: true, data }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return Response.json({ ok: false, error: { code: "SERVER_ERROR", message: "Room recommendations are temporarily unavailable." } }, { status: 500 });
+    const rooms = await listRooms();
+    return ok(await recommend(parsed.data.query, rooms));
+  } catch (err) {
+    console.error("POST /api/recommend", err);
+    return fail("SERVER_ERROR", "Couldn't find recommendations right now.", 500);
   }
 }

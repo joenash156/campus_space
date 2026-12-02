@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CampusSpace
 
-## Getting Started
+**Find your space. Focus on what matters.**
 
-First, run the development server:
+CampusSpace shows which study rooms, classrooms and computer labs on campus are free right now, so students stop walking from building to building during exam season. Students report a room's status in one tap; reports count as current for 15 minutes, after which the room is shown as *Unverified* instead of pretending to know.
+
+## Features
+
+- **Dashboard:** live counts (spaces listed, free now, in use, reports in the last 15 minutes) and a campus directory with free rooms per building.
+- **Room discovery:** search by name or building, and filter by building, room type, minimum seats, facilities (Wi-Fi, computers, air conditioning, power outlets) and status. All filters combine.
+- **Room page:** building, floor, capacity, facilities, current status with where it came from (student report or staff), and the last 10 reports.
+- **Availability reporting:** "It's free", "It's in use" or "It's closed". Protected by Cloudflare Turnstile, a per-IP rate limit (5 a minute) and duplicate prevention (one report per room per person every 2 minutes).
+- **AI room finder:** ask in plain language ("quiet room for six with Wi-Fi and power outlets"). Gemini (or OpenAI) picks from the real room list only, and any room ID it invents is discarded. Without an AI key, or if the AI call fails, a deterministic keyword matcher answers instead.
+- **Email alerts (Resend):** get one email the next time a room is reported free.
+
+## Stack
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · lucide-react · Zod 4 · MySQL + Drizzle ORM (UUID keys) · Gemini / OpenAI · Resend · Cloudflare Turnstile · Vercel.
+
+## Getting started
 
 ```bash
+npm install
+cp .env.example .env.local      # then fill in the values
+npm run db:push                 # create tables
+npm run db:seed                 # 5 buildings, 26 rooms, sample reports (re-run before a demo: timestamps are relative to "now")
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | `mysql://user:pass@host:3306/campusspace` |
+| `DATABASE_SSL` | for managed DBs | `true` to connect over TLS (PlanetScale, TiDB Cloud, Aiven) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | optional | AI recommendations (default model `gemini-3.5-flash-lite`) |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | optional | Used if no Gemini key (default `gpt-4o-mini`) |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | optional | Email alerts; without a key, sign-ups are saved but no email is sent |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | yes in production | Bot protection on reports and alerts. If both are unset in development, verification is skipped |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Never commit `.env` or `.env.local`; they are gitignored.
 
-## Learn More
+## Architecture
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+  app/                 pages and API route handlers
+    page.tsx           dashboard (server-loads initial data, then client filtering)
+    rooms/[id]/        room page
+    api/               route handlers (Zod-validated, return ApiResponse<T>)
+  components/          UI (dashboard, filters, room card, room detail, report form, assistant, notify form)
+  components/ui/       shared primitives
+  db/                  Drizzle schema, connection pool, seed script
+  lib/
+    queries/rooms.ts   all room/report database access
+    recommend/         AI recommender + deterministic fallback
+    turnstile.ts       server-side Turnstile verification
+    rate-limit.ts      in-memory sliding-window limiter (per serverless instance)
+    email.ts           Resend alerts and subscriptions
+    freshness.ts       15-minute freshness rule
+  types/               shared types and API contracts
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Database operations run only on the server. Secrets are read from environment variables, and API errors never expose internal details.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### API
 
-## Deploy on Vercel
+| Method & path | Body / query | Returns |
+|---|---|---|
+| `GET /api/rooms` | `q`, `buildingId`, `roomType`, `minCapacity`, `facilities` (comma list), `status` | `Room[]` |
+| `GET /api/rooms/:id` | | `{ room, reports }` |
+| `POST /api/rooms/:id/reports` | `{ status, turnstileToken }` | `{ room }` |
+| `GET /api/buildings` | | buildings with total and free room counts |
+| `GET /api/stats` | | `{ total, available, occupied, recentlyReported }` |
+| `POST /api/recommend` | `{ query }` | `{ recommendations, source: "ai" \| "fallback" }` |
+| `POST /api/subscriptions` | `{ roomId, email, turnstileToken }` | `{ id }` |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+All responses are `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploying to Vercel
+
+1. Create a managed MySQL database (a local MySQL instance is not reachable from Vercel).
+2. Import the GitHub repo in Vercel and add every environment variable above, including `DATABASE_SSL=true` if your provider needs TLS.
+3. Add your Vercel domain to the Turnstile widget's allowed hostnames in Cloudflare.
+4. From your machine, with `DATABASE_URL` pointing at the production DB: `npm run db:push && npm run db:seed`.
+5. Deploy, then check the live site by filtering rooms, submitting a report and asking the AI finder.
+
+## Data honesty
+
+Room statuses are **student-reported** unless marked as staff-verified, and the seed data is simulated. A report is trusted for 15 minutes; after that the room shows as *Unverified*.

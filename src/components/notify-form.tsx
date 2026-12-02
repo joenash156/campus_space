@@ -1,66 +1,90 @@
 "use client";
-
+import { BellRing, LoaderCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { toast, Toaster } from "sonner";
-import { TurnstileWidget } from "@/components/turnstile-widget";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/client-api";
+import { TurnstileWidget } from "./turnstile-widget";
+import { Button } from "./ui/button";
 
-export function NotifyForm({ roomId }: { roomId: string }) {
+export function NotifyForm({ roomId, roomName }: { roomId: string; roomName: string }) {
   const [email, setEmail] = useState("");
-  const [token, setToken] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [widgetKey, setWidgetKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function validate(value: string) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? null : "Enter an email address like name@university.edu";
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const problem = validate(email);
+    setError(problem);
+    if (problem) return;
     if (!token) {
-      toast.error("Complete the verification before subscribing.");
+      toast.error("Verification is still running. Wait a second and try again.");
       return;
     }
-    setSubmitting(true);
+    setSaving(true);
     try {
-      const response = await fetch("/api/subscriptions", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ roomId, email, turnstileToken: token }),
-      });
-      const result: unknown = await response.json();
-      if (!response.ok) {
-        const message = result && typeof result === "object" && "error" in result && result.error && typeof result.error === "object" && "message" in result.error
-          ? String(result.error.message)
-          : "Could not save your notification request.";
-        throw new Error(message);
-      }
-      toast.success("You’ll get an email when this room is reported available.");
-      setEmail("");
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not save your notification request.");
+      await api.subscribe(roomId, email.trim(), token);
+      setDone(true);
+      toast.success(`Alert set. We'll email you when ${roomName} is reported free.`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't set your alert. Try again.");
     } finally {
-      setSubmitting(false);
+      setSaving(false);
+      setToken(null);
+      setWidgetKey((k) => k + 1);
     }
   }
 
+  if (done) {
+    return (
+      <p className="flex items-start gap-2.5 rounded-[var(--radius-control)] bg-free-tint p-3.5 text-sm text-ink">
+        <BellRing className="mt-0.5 size-4 shrink-0 text-free" aria-hidden />
+        We&apos;ll email {email.trim()} the next time a student reports this room as free.
+      </p>
+    );
+  }
+
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <Toaster position="top-center" richColors />
-      <h3 className="font-semibold text-slate-950">Get an availability email</h3>
-      <p className="mt-1 text-sm text-slate-500">We’ll email you when this room is reported available.</p>
-      <form onSubmit={submit} className="mt-4 space-y-4">
-        <label htmlFor={`notify-email-${roomId}`} className="sr-only">Email address</label>
+    <form onSubmit={onSubmit} noValidate>
+      <label htmlFor="notify-email" className="block text-sm font-semibold">
+        Email address
+      </label>
+      <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
         <input
-          id={`notify-email-${roomId}`}
+          id="notify-email"
           type="email"
+          inputMode="email"
           autoComplete="email"
-          required
-          maxLength={254}
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="you@example.com"
-          className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (error) setError(null);
+          }}
+          onBlur={() => email && setError(validate(email))}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "notify-error" : undefined}
+          placeholder="name@university.edu"
+          className="h-10 w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-placard px-3 text-[15px] placeholder:text-ink-faint hover:border-ink-soft aria-[invalid=true]:border-busy sm:flex-1"
         />
-        <TurnstileWidget onToken={setToken} />
-        <button type="submit" disabled={submitting || !token} className="w-full rounded-xl bg-slate-950 px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
-          {submitting ? "Saving…" : "Notify me"}
-        </button>
-      </form>
-    </section>
+        <Button type="submit" variant="secondary" disabled={saving}>
+          {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
+          Email me when it&apos;s free
+        </Button>
+      </div>
+      {error && (
+        <p id="notify-error" className="mt-1.5 text-sm text-busy">
+          {error}
+        </p>
+      )}
+      <div className="mt-2">
+        <TurnstileWidget key={widgetKey} onToken={setToken} />
+      </div>
+    </form>
   );
 }

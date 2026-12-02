@@ -1,26 +1,84 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* CampusSpace tokens — campus wayfinding signage. */
+@theme {
+  --color-paper: #edf0eb;
+  --color-placard: #fbfcfa;
+  --color-ink: #17211d;
+  --color-ink-soft: #4f5d57;
+  --color-ink-faint: #7b8782;
+  --color-line: #d3dad3;
+  --color-line-strong: #b9c2bb;
+  --color-sign: #1f3fb8;
+  --color-sign-hover: #18318f;
+  --color-sign-tint: #e4e9fb;
+
+  --color-free: #11805a;
+  --color-free-tint: #ddf1e7;
+  --color-busy: #c2362f;
+  --color-busy-tint: #f8e1df;
+  --color-closed: #b86f0a;
+  --color-closed-tint: #f8ead3;
+  --color-unknown: #87928d;
+  --color-unknown-tint: #e6eae7;
+
+  --font-sans: var(--font-overpass), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-placard: 10px;
+  --radius-control: 8px;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "kern", "liga";
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sign);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-sign-tint);
+}
+
+/* The door light: a status strip that changes colour when a report lands. */
+.door-light {
+  transition: background-color 600ms var(--ease-out-quart), box-shadow 600ms var(--ease-out-quart);
+}
+.door-light[data-status="available"] {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-free) 18%, transparent);
+}
+
+@keyframes report-landed {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-sign) 35%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+.report-landed {
+  animation: report-landed 900ms var(--ease-out-quart) 1;
+}
+
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

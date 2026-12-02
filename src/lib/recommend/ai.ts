@@ -1,91 +1,100 @@
 import "server-only";
-
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import OpenAI from "openai";
+import { z } from "zod";
+import type { Recommendation, Room } from "@/types";
 import { recommendFallback } from "./fallback";
-import type { CampusRoom, Recommendation } from "./types";
 
-type Pick = { roomId: string; reason?: string };
+const TIMEOUT_MS = 8000;
 
-function parsePicks(value: unknown): Pick[] {
-  if (!value || typeof value !== "object" || !("picks" in value) || !Array.isArray(value.picks)) return [];
-  return value.picks.filter((pick): pick is Pick =>
-    typeof pick === "object" && pick !== null && "roomId" in pick && typeof pick.roomId === "string",
-  ).slice(0, 3);
+const picksSchema = z.object({
+  picks: z
+    .array(z.object({ roomId: z.string(), reason: z.string().min(1).max(300) }))
+    .max(5),
+});
+
+function buildPrompt(query: string, rooms: Room[]): string {
+  const compact = rooms.map((r) => ({
+    roomId: r.id,
+    name: r.name,
+    building: r.buildingName,
+    floor: r.floor,
+    type: r.roomType,
+    capacity: r.capacity,
+    facilities: r.facilities,
+    status: r.status,
+    reportedMinutesAgo: r.lastReportedAt
+      ? Math.round((Date.now() - new Date(r.lastReportedAt).getTime()) / 60000)
+      : null,
+  }));
+  return [
+    "You help university students find a study space. Recommend up to 3 rooms for the request.",
+    "Rules:",
+    "- Only use roomId values from the ROOMS list. Never invent rooms, facilities or availability.",
+    '- Prefer status "available". "unknown" means no fresh report: say it needs checking.',
+    '- Never recommend "occupied" or "unavailable" rooms.',
+    "- Respect capacity: the room must seat at least the number of people asked for.",
+    "- Each reason is one short sentence (max 25 words) in plain language, based only on the data.",
+    'Respond with JSON only: {"picks":[{"roomId":"...","reason":"..."}]}',
+    "",
+    `REQUEST: ${JSON.stringify(query)}`,
+    `ROOMS: ${JSON.stringify(compact)}`,
+  ].join("\n");
 }
 
-async function requestOpenAI(query: string, rooms: CampusRoom[], key: string): Promise<Pick[]> {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: "Choose up to 3 rooms from the provided JSON array only. Never invent a room ID or make claims not supported by that data. Return JSON exactly as {\"picks\":[{\"roomId\":\"...\",\"reason\":\"...\"}]} in best-match order." },
-        { role: "user", content: JSON.stringify({ query, rooms }) },
-      ],
-    }),
-    signal: AbortSignal.timeout(8_000),
-    cache: "no-store",
+async function callGemini(prompt: string): Promise<string> {
+  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+  const model = genAI.getGenerativeModel({
+    model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
   });
-  if (!response.ok) throw new Error("AI recommendation request failed");
-  const payload: unknown = await response.json();
-  if (!payload || typeof payload !== "object" || !("choices" in payload) || !Array.isArray(payload.choices)) throw new Error("Invalid AI response");
-  const choice = payload.choices[0] as { message?: { content?: unknown } } | undefined;
-  if (typeof choice?.message?.content !== "string") throw new Error("Invalid AI content");
-  return parsePicks(JSON.parse(choice.message.content) as unknown);
+  const result = await model.generateContent(prompt, { timeout: TIMEOUT_MS });
+  return result.response.text();
 }
 
-async function requestGemini(query: string, rooms: CampusRoom[], key: string): Promise<Pick[]> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `Choose up to 3 rooms from this JSON array only. Do not invent IDs or facts. Return JSON exactly as {"picks":[{"roomId":"...","reason":"..."}]} in best-match order.\n${JSON.stringify({ query, rooms })}` }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
-    }),
-    signal: AbortSignal.timeout(8_000),
-    cache: "no-store",
+async function callOpenAI(prompt: string): Promise<string> {
+  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: TIMEOUT_MS, maxRetries: 0 });
+  const res = await client.chat.completions.create({
+    model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+    messages: [{ role: "user", content: prompt }],
   });
-  if (!response.ok) throw new Error("AI recommendation request failed");
-  const payload: unknown = await response.json();
-  if (!payload || typeof payload !== "object" || !("candidates" in payload) || !Array.isArray(payload.candidates)) throw new Error("Invalid AI response");
-  const candidate = payload.candidates[0] as { content?: { parts?: Array<{ text?: unknown }> } } | undefined;
-  const content = candidate?.content?.parts?.[0]?.text;
-  if (typeof content !== "string") throw new Error("Invalid AI content");
-  return parsePicks(JSON.parse(content) as unknown);
+  return res.choices[0]?.message?.content ?? "";
 }
 
-function fallback(query: string, rooms: CampusRoom[]) {
-  return { recommendations: recommendFallback(query, rooms), source: "fallback" as const };
-}
-
-export async function getRecommendations(query: string, rooms: CampusRoom[]): Promise<{
-  recommendations: Recommendation[];
-  source: "ai" | "fallback";
-}> {
-  const openAIKey = process.env.OPENAI_API_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY;
-  if ((!openAIKey && !geminiKey) || rooms.length === 0) return fallback(query, rooms);
+export async function recommend(
+  query: string,
+  rooms: Room[],
+): Promise<{ recommendations: Recommendation[]; source: "ai" | "fallback" }> {
+  const fallback = () => ({ recommendations: recommendFallback(query, rooms), source: "fallback" as const });
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
+  if (!hasGemini && !hasOpenAI) return fallback();
 
   try {
-    const picks = openAIKey
-      ? await requestOpenAI(query, rooms, openAIKey)
-      : await requestGemini(query, rooms, geminiKey!);
-    const roomsById = new Map(rooms.map((room) => [room.id, room]));
-    const seen = new Set<string>();
-    const recommendations = picks.flatMap((pick) => {
-      const room = roomsById.get(pick.roomId);
-      if (!room || seen.has(room.id)) return [];
-      seen.add(room.id);
-      // Build reasons from room records so the model cannot add unsupported claims.
-      const [verified] = recommendFallback(query, [room]);
-      return verified ? [verified] : [];
-    });
-    if (recommendations.length === 0) return fallback(query, rooms);
-    return { recommendations, source: "ai" };
-  } catch {
-    return fallback(query, rooms);
+    const prompt = buildPrompt(query, rooms);
+    const raw = await Promise.race([
+      hasGemini ? callGemini(prompt) : callOpenAI(prompt),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("AI timeout")), TIMEOUT_MS)),
+    ]);
+    const parsed = picksSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return fallback();
+
+    // Guardrail: drop any room the model invented or any busy room it picked anyway.
+    const byId = new Map(rooms.map((r) => [r.id, r]));
+    const fallbackScores = new Map(recommendFallback(query, rooms, rooms.length).map((r) => [r.room.id, r.score]));
+    const recommendations: Recommendation[] = [];
+    for (const pick of parsed.data.picks) {
+      const room = byId.get(pick.roomId);
+      if (!room || room.status === "occupied" || room.status === "unavailable") continue;
+      if (recommendations.some((r) => r.room.id === room.id)) continue;
+      recommendations.push({ room, reason: pick.reason, score: fallbackScores.get(room.id) ?? 50 });
+      if (recommendations.length === 3) break;
+    }
+    return recommendations.length ? { recommendations, source: "ai" } : fallback();
+  } catch (err) {
+    console.warn("AI recommend failed, using fallback:", err instanceof Error ? err.message : err);
+    return fallback();
   }
 }
