@@ -2,6 +2,7 @@ import "server-only";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as schema from "./schema";
+import { mysqlSsl } from "./ssl";
 
 // Reuse a single small pool across hot reloads and warm serverless invocations.
 const globalForDb = globalThis as unknown as { __campusPool?: mysql.Pool };
@@ -17,7 +18,7 @@ function createPool(): mysql.Pool {
     enableKeepAlive: true,
     timezone: "Z",
     // Managed MySQL (PlanetScale, TiDB, Aiven) requires TLS: set DATABASE_SSL=true in production.
-    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+    ssl: mysqlSsl(),
   });
 }
 

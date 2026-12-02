@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import type { Facility, ReportableStatus, RoomType } from "../types";
 import { availabilityReports, buildings, notificationSubscriptions, rooms } from "./schema";
+import { mysqlSsl } from "./ssl";
 
 for (const file of [".env.local", ".env"]) {
   try {
@@ -100,7 +101,7 @@ async function main() {
   const conn = await mysql.createConnection({
     uri: url,
     timezone: "Z",
-    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+    ssl: mysqlSsl(),
   });
   const db = drizzle(conn);
   const now = Date.now();

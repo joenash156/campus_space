@@ -32,7 +32,8 @@ npm run dev
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | `mysql://user:pass@host:3306/campusspace` |
-| `DATABASE_SSL` | for managed DBs | `true` to connect over TLS (PlanetScale, TiDB Cloud, Aiven) |
+| `DATABASE_SSL` | for managed DBs | `true` to connect over TLS with certificate verification |
+| `DATABASE_CA_CERT` / `DATABASE_CA_CERT_PATH` | Aiven | The provider CA certificate: PEM text (use this on Vercel) or a path to `ca.pem` (local) |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | optional | AI recommendations (default model `gemini-3.5-flash-lite`) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | optional | Used if no Gemini key (default `gpt-4o-mini`) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | optional | Email alerts; without a key, sign-ups are saved but no email is sent |
