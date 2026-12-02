@@ -105,7 +105,8 @@ Error codes: `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `TURNSTILE_FAILED` (40
 
 | File | Owner | Exports |
 |---|---|---|
-| `src/lib/api-response.ts` | Joshua | `ok(data, init?)`, `fail(code, message, status)` → `NextResponse` |
+| `src/lib/api-response.ts` | Joshua | `ok(data, init?)`, `fail(code, message, status)` → `NextResponse`, `getClientIp(request)` |
+| `src/lib/freshness.ts` (extra) | Joshua | `isFresh(...)`, `timeAgo(iso)` → "4 min ago" (for UI) |
 | `src/lib/freshness.ts` | Joshua | `FRESH_MINUTES = 15`, `applyFreshness(...)` |
 | `src/lib/demo-data.ts` | Joshua | `demoBuildings`, `demoRooms: Room[]` (lets everyone build before the DB is live) |
 | `src/lib/queries/rooms.ts` | Prince | `listRooms(filters)`, `getRoom(id)`, `listBuildings()`, `getStats()`, `createReport(roomId, status)` |
@@ -134,3 +135,10 @@ TURNSTILE_SECRET_KEY=
 - **P0:** app runs, MySQL connected, seeded rooms, dashboard, search/filter, reporting, Vercel deploy.
 - **P1:** AI recommendations or fallback, mobile layout, Turnstile, freshness indicators.
 - **P2:** Resend notifications, then anything else.
+
+## Next.js version note (important for AI agents)
+
+The project runs **Next.js 16** (React 19, Tailwind v4). Some APIs differ from older training data, so read `AGENTS.md` and check `node_modules/next/dist/docs/` before using an unfamiliar API.
+- `cacheComponents` is **disabled** in `next.config.ts` on purpose, so the classic model applies and `export const dynamic = "force-dynamic"` works in route handlers.
+- Route params are async: `{ params }: { params: Promise<{ id: string }> }`, then `const { id } = await params`.
+- Shared enum arrays (`ROOM_TYPES`, `FACILITIES`, `REPORTABLE_STATUSES`, …) are exported from `@/types`. Use them for Zod enums and filter UIs.

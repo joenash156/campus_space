@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// cacheComponents intentionally OFF: keeps the classic caching model so
+// `export const dynamic = "force-dynamic"` works in route handlers (hackathon simplicity).
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
