@@ -2,11 +2,11 @@
 import { Check, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { api, ApiError } from "@/lib/client-api";
+import { api } from "@/lib/client-api";
 import { REPORT_LABEL, STATUS_LABEL } from "@/lib/format";
 import { REPORTABLE_STATUSES, type ReportableStatus, type Room } from "@/types";
 import { STATUS_BG } from "./status";
-import { TurnstileWidget } from "./turnstile-widget";
+import { TurnstileSlot, useTurnstile } from "./turnstile-widget";
 
 const HINT: Record<ReportableStatus, string> = {
   available: "Empty or with space for more",
@@ -15,28 +15,23 @@ const HINT: Record<ReportableStatus, string> = {
 };
 
 export function ReportForm({ roomId, onReported }: { roomId: string; onReported: (room: Room) => void }) {
-  const [token, setToken] = useState<string | null>(null);
-  const [widgetKey, setWidgetKey] = useState(0);
+  const { ref, error, getToken, reset } = useTurnstile();
   const [sending, setSending] = useState<ReportableStatus | null>(null);
   const [lastSent, setLastSent] = useState<ReportableStatus | null>(null);
 
   async function send(status: ReportableStatus) {
-    if (!token) {
-      toast.error("Verification is still running. Wait a second and try again.");
-      return;
-    }
     setSending(status);
     try {
+      const token = await getToken();
       const { room } = await api.report(roomId, status, token);
       setLastSent(status);
       onReported(room);
       toast.success(`Reported as ${STATUS_LABEL[status].toLowerCase()}. Thanks for helping other students.`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't send your report. Try again.");
+      toast.error(err instanceof Error ? err.message : "Couldn't send your report. Try again.");
     } finally {
       setSending(null);
-      setToken(null);
-      setWidgetKey((k) => k + 1); // Turnstile tokens are single-use.
+      reset(); // Turnstile tokens are single-use.
     }
   }
 
@@ -66,7 +61,7 @@ export function ReportForm({ roomId, onReported }: { roomId: string; onReported:
         ))}
       </div>
       <div className="mt-3">
-        <TurnstileWidget key={widgetKey} onToken={setToken} />
+        <TurnstileSlot containerRef={ref} error={error} />
       </div>
     </div>
   );

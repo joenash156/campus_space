@@ -2,15 +2,14 @@
 import { BellRing, LoaderCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { api, ApiError } from "@/lib/client-api";
-import { TurnstileWidget } from "./turnstile-widget";
+import { api } from "@/lib/client-api";
+import { TurnstileSlot, useTurnstile } from "./turnstile-widget";
 import { Button } from "./ui/button";
 
 export function NotifyForm({ roomId, roomName }: { roomId: string; roomName: string }) {
+  const { ref, error: botError, getToken, reset } = useTurnstile();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [widgetKey, setWidgetKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -23,21 +22,17 @@ export function NotifyForm({ roomId, roomName }: { roomId: string; roomName: str
     const problem = validate(email);
     setError(problem);
     if (problem) return;
-    if (!token) {
-      toast.error("Verification is still running. Wait a second and try again.");
-      return;
-    }
     setSaving(true);
     try {
+      const token = await getToken();
       await api.subscribe(roomId, email.trim(), token);
       setDone(true);
       toast.success(`Alert set. We'll email you when ${roomName} is reported free.`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't set your alert. Try again.");
+      toast.error(err instanceof Error ? err.message : "Couldn't set your alert. Try again.");
     } finally {
       setSaving(false);
-      setToken(null);
-      setWidgetKey((k) => k + 1);
+      reset();
     }
   }
 
@@ -83,8 +78,9 @@ export function NotifyForm({ roomId, roomName }: { roomId: string; roomName: str
         </p>
       )}
       <div className="mt-2">
-        <TurnstileWidget key={widgetKey} onToken={setToken} />
+        <TurnstileSlot containerRef={ref} error={botError} />
       </div>
     </form>
   );
 }
+
