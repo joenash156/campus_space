@@ -1,208 +1,153 @@
 "use client";
+import { Search, X } from "lucide-react";
+import { FACILITY_LABEL, ROOM_TYPE_LABEL, STATUS_LABEL } from "@/lib/format";
+import { AVAILABILITY_STATUSES, FACILITIES, ROOM_TYPES, type BuildingSummary, type Facility, type RoomFilters } from "@/types";
+import { FACILITY_ICON } from "./facility-icons";
 
-import type {
-  AvailabilityStatus,
-  Building,
-  Facility,
-  RoomFilters,
-  RoomType,
-} from "@/lib/client-api";
-import { Button } from "./ui/button";
-import { Card } from "./ui/card";
-import { Input } from "./ui/input";
-import { Select } from "./ui/select";
-import {
-  MonitorIcon,
-  PlugZapIcon,
-  RotateCcwIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  WifiIcon,
-  WindIcon,
-} from "./ui/icons";
+const CAPACITY_OPTIONS = [2, 4, 6, 10, 20, 40];
 
-interface FiltersProps {
+const selectClass =
+  "h-10 w-full appearance-none rounded-[var(--radius-control)] border border-line-strong bg-placard bg-[length:16px] bg-[right_10px_center] bg-no-repeat pl-3 pr-9 text-[15px] text-ink hover:border-ink-soft";
+const chevron = {
+  backgroundImage:
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f5d57' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+};
+
+interface Props {
   filters: RoomFilters;
-  buildings: Building[];
+  search: string;
+  onSearch: (q: string) => void;
   onChange: (next: RoomFilters) => void;
-  onReset: () => void;
+  buildings: BuildingSummary[];
 }
 
-const FACILITY_OPTIONS: Array<{
-  id: Facility;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: "wifi", label: "Wi-Fi", icon: WifiIcon },
-  { id: "computers", label: "Computers", icon: MonitorIcon },
-  { id: "air_conditioning", label: "Air Conditioning", icon: WindIcon },
-  { id: "power_outlets", label: "Power Outlets", icon: PlugZapIcon },
-];
-
-export function Filters({ filters, buildings, onChange, onReset }: FiltersProps) {
-  const selectedFacilities = filters.facilities ?? [];
-
-  const activeFilterCount =
-    (filters.q?.trim() ? 1 : 0) +
-    (filters.buildingId ? 1 : 0) +
-    (filters.roomType ? 1 : 0) +
-    (filters.minCapacity ? 1 : 0) +
-    (filters.status ? 1 : 0) +
-    selectedFacilities.length;
-
-  function toggleFacility(facility: Facility) {
-    const exists = selectedFacilities.includes(facility);
-    const nextFacilities = exists
-      ? selectedFacilities.filter((f) => f !== facility)
-      : [...selectedFacilities, facility];
-    onChange({ ...filters, facilities: nextFacilities });
-  }
+export function Filters({ filters, search, onSearch, onChange, buildings }: Props) {
+  const set = (patch: Partial<RoomFilters>) => onChange({ ...filters, ...patch });
+  const toggleFacility = (f: Facility) => {
+    const current = filters.facilities ?? [];
+    set({ facilities: current.includes(f) ? current.filter((x) => x !== f) : [...current, f] });
+  };
 
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontalIcon className="h-4 w-4 text-slate-500" />
-            <h2 className="text-sm font-semibold text-slate-900">Search &amp; Filter Spaces</h2>
-            {activeFilterCount > 0 ? (
-              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                {activeFilterCount} active
-              </span>
-            ) : null}
-          </div>
-          {activeFilterCount > 0 ? (
-            <Button variant="ghost" size="sm" onClick={onReset}>
-              <RotateCcwIcon className="h-3.5 w-3.5" />
-              Reset filters
-            </Button>
-          ) : null}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="relative sm:col-span-2 lg:col-span-2">
-            <label htmlFor="room-search" className="sr-only">
-              Search rooms or buildings
-            </label>
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              id="room-search"
-              type="search"
-              value={filters.q ?? ""}
-              onChange={(e) => onChange({ ...filters, q: e.target.value })}
-              placeholder="Search room name or building..."
-              className="pl-9"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="filter-building" className="sr-only">
-              Building
-            </label>
-            <Select
-              id="filter-building"
-              value={filters.buildingId ?? ""}
-              onChange={(e) => onChange({ ...filters, buildingId: e.target.value })}
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]">
+        <label className="relative block sm:col-span-2 lg:col-span-1">
+          <span className="sr-only">Search rooms or buildings</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder="Room name or building, e.g. E204"
+            className="h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-placard pl-9 pr-9 text-[15px] placeholder:text-ink-faint hover:border-ink-soft"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => onSearch("")}
+              className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-ink-faint hover:text-ink"
+              aria-label="Clear search"
             >
-              <option value="">All buildings</option>
-              {buildings.map((building) => (
-                <option key={building.id} value={building.id}>
-                  {building.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
+        </label>
 
-          <div>
-            <label htmlFor="filter-type" className="sr-only">
-              Room type
-            </label>
-            <Select
-              id="filter-type"
-              value={filters.roomType ?? ""}
-              onChange={(e) =>
-                onChange({ ...filters, roomType: e.target.value as RoomType | "" })
-              }
-            >
-              <option value="">All room types</option>
-              <option value="study_room">Study Room</option>
-              <option value="classroom">Classroom</option>
-              <option value="computer_lab">Computer Lab</option>
-            </Select>
-          </div>
+        <label className="block">
+          <span className="sr-only">Building</span>
+          <select
+            value={filters.buildingId ?? ""}
+            onChange={(e) => set({ buildingId: e.target.value || undefined })}
+            className={selectClass}
+            style={chevron}
+          >
+            <option value="">All buildings</option>
+            {buildings.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
-          <div>
-            <label htmlFor="filter-capacity" className="sr-only">
-              Minimum capacity
-            </label>
-            <Input
-              id="filter-capacity"
-              type="number"
-              min={1}
-              max={500}
-              inputMode="numeric"
-              value={filters.minCapacity ?? ""}
-              onChange={(e) => {
-                const raw = e.target.value;
-                onChange({
-                  ...filters,
-                  minCapacity: raw === "" ? "" : Math.max(1, Number(raw)),
-                });
-              }}
-              placeholder="Min seats"
-            />
-          </div>
+        <label className="block">
+          <span className="sr-only">Minimum seats</span>
+          <select
+            value={filters.minCapacity ?? ""}
+            onChange={(e) => set({ minCapacity: e.target.value ? Number(e.target.value) : undefined })}
+            className={selectClass}
+            style={chevron}
+          >
+            <option value="">Any group size</option>
+            {CAPACITY_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                Seats {n} or more
+              </option>
+            ))}
+          </select>
+        </label>
 
-          <div>
-            <label htmlFor="filter-status" className="sr-only">
-              Availability status
-            </label>
-            <Select
-              id="filter-status"
-              value={filters.status ?? ""}
-              onChange={(e) =>
-                onChange({
-                  ...filters,
-                  status: e.target.value as AvailabilityStatus | "",
-                })
-              }
-            >
-              <option value="">All statuses</option>
-              <option value="available">Available</option>
-              <option value="occupied">Occupied</option>
-              <option value="unavailable">Temporarily unavailable</option>
-              <option value="unknown">Unverified / stale</option>
-            </Select>
-          </div>
-        </div>
+        <label className="block">
+          <span className="sr-only">Status</span>
+          <select
+            value={filters.status ?? ""}
+            onChange={(e) => set({ status: (e.target.value || undefined) as RoomFilters["status"] })}
+            className={selectClass}
+            style={chevron}
+          >
+            <option value="">Any status</option>
+            {AVAILABILITY_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-          <span className="mr-1 text-xs font-medium text-slate-500">Facilities:</span>
-          {FACILITY_OPTIONS.map((facility) => {
-            const Icon = facility.icon;
-            const checked = selectedFacilities.includes(facility.id);
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div role="group" aria-label="Room type" className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] bg-line/45 p-1 sm:flex sm:flex-wrap">
+          {[undefined, ...ROOM_TYPES].map((t) => {
+            const active = filters.roomType === t;
             return (
-              <label
-                key={facility.id}
-                className={`inline-flex cursor-pointer select-none items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  checked
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+              <button
+                key={t ?? "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => set({ roomType: t })}
+                className={`h-8 rounded-md px-3 text-sm font-semibold transition-colors ${
+                  active ? "bg-placard text-ink shadow-[0_1px_2px_rgb(23_33_29/0.12)]" : "text-ink-soft hover:text-ink"
                 }`}
               >
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={checked}
-                  onChange={() => toggleFacility(facility.id)}
-                />
-                <Icon className="h-3.5 w-3.5" />
-                <span>{facility.label}</span>
-              </label>
+                {t ? `${ROOM_TYPE_LABEL[t]}s` : "All rooms"}
+              </button>
+            );
+          })}
+        </div>
+
+        <div role="group" aria-label="Facilities" className="flex flex-wrap gap-2">
+          {FACILITIES.map((f) => {
+            const Icon = FACILITY_ICON[f];
+            const active = filters.facilities?.includes(f) ?? false;
+            return (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleFacility(f)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors ${
+                  active
+                    ? "border-sign bg-sign-tint text-sign"
+                    : "border-line-strong bg-placard text-ink-soft hover:border-ink-soft hover:text-ink"
+                }`}
+              >
+                <Icon className="size-3.5" strokeWidth={2} aria-hidden />
+                {FACILITY_LABEL[f]}
+              </button>
             );
           })}
         </div>
       </div>
-    </Card>
+    </div>
   );
 }

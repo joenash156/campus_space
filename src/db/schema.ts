@@ -1,71 +1,88 @@
-import { sql } from "drizzle-orm";
 import {
-  mysqlTable,
-  varchar,
-  text,
-  int,
-  timestamp,
-  mysqlEnum,
-  json,
   index,
-  unique,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
 } from "drizzle-orm/mysql-core";
 import type { Facility } from "@/types";
 
+const uuid = (name: string) => varchar(name, { length: 36 });
+const id = () =>
+  uuid("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+
+const ROOM_TYPE = ["study_room", "classroom", "computer_lab"] as const;
+const STATUS = ["available", "occupied", "unavailable", "unknown"] as const;
+const REPORTABLE = ["available", "occupied", "unavailable"] as const;
+const SOURCE = ["student_report", "official", "none"] as const;
+
 export const buildings = mysqlTable("buildings", {
-  id: varchar("id", { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
-  name: varchar("name", { length: 255 }).notNull(),
+  id: id(),
+  name: varchar("name", { length: 120 }).notNull().unique(),
   description: text("description"),
-  location: varchar("location", { length: 255 }),
-  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  location: varchar("location", { length: 160 }),
+  createdAt: timestamp("created_at", { fsp: 3 }).notNull().defaultNow(),
 });
 
 export const rooms = mysqlTable(
   "rooms",
   {
-    id: varchar("id", { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
-    buildingId: varchar("building_id", { length: 36 }).notNull().references(() => buildings.id),
-    name: varchar("name", { length: 255 }).notNull(),
-    roomType: mysqlEnum("room_type", ["study_room", "classroom", "computer_lab"]).notNull(),
+    id: id(),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    roomType: mysqlEnum("room_type", ROOM_TYPE).notNull(),
     floor: int("floor").notNull(),
     capacity: int("capacity").notNull(),
     facilities: json("facilities").$type<Facility[]>().notNull(),
-    availabilityStatus: mysqlEnum("availability_status", ["available", "occupied", "unavailable", "unknown"])
-      .notNull().default("unknown"),
-    statusSource: mysqlEnum("status_source", ["student_report", "official", "none"])
-      .notNull().default("none"),
-    lastReportedAt: timestamp("last_reported_at"),
-    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-    updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`).onUpdateNow(),
+    availabilityStatus: mysqlEnum("availability_status", STATUS).notNull().default("unknown"),
+    statusSource: mysqlEnum("status_source", SOURCE).notNull().default("none"),
+    lastReportedAt: timestamp("last_reported_at", { fsp: 3 }),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
   },
-  (table) => [
-    index("rooms_building_id_idx").on(table.buildingId),
-    index("rooms_availability_status_idx").on(table.availabilityStatus),
-    index("rooms_room_type_idx").on(table.roomType),
+  (t) => [
+    index("rooms_building_idx").on(t.buildingId),
+    index("rooms_status_idx").on(t.availabilityStatus),
+    index("rooms_type_idx").on(t.roomType),
+    uniqueIndex("rooms_building_name_uq").on(t.buildingId, t.name),
   ],
 );
 
 export const availabilityReports = mysqlTable(
   "availability_reports",
   {
-    id: varchar("id", { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
-    roomId: varchar("room_id", { length: 36 }).notNull()
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
       .references(() => rooms.id, { onDelete: "cascade" }),
-    reportedStatus: mysqlEnum("reported_status", ["available", "occupied", "unavailable"]).notNull(),
-    reportedAt: timestamp("reported_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-    reporterHash: varchar("reporter_hash", { length: 128 }).notNull(),
+    reportedStatus: mysqlEnum("reported_status", REPORTABLE).notNull(),
+    reportedAt: timestamp("reported_at", { fsp: 3 }).notNull().defaultNow(),
+    reporterHash: varchar("reporter_hash", { length: 64 }),
   },
-  (table) => [index("reports_room_reported_at_idx").on(table.roomId, table.reportedAt)],
+  (t) => [
+    index("reports_room_time_idx").on(t.roomId, t.reportedAt),
+    index("reports_time_idx").on(t.reportedAt),
+  ],
 );
 
 export const notificationSubscriptions = mysqlTable(
   "notification_subscriptions",
   {
-    id: varchar("id", { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
-    roomId: varchar("room_id", { length: 36 }).notNull().references(() => rooms.id),
-    email: varchar("email", { length: 255 }).notNull(),
-    createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-    notifiedAt: timestamp("notified_at"),
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 254 }).notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull().defaultNow(),
+    notifiedAt: timestamp("notified_at", { fsp: 3 }),
   },
-  (table) => [unique("notification_room_email_unique").on(table.roomId, table.email)],
+  (t) => [uniqueIndex("subs_room_email_uq").on(t.roomId, t.email)],
 );

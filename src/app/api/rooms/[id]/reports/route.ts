@@ -1,57 +1,48 @@
-import { z } from "zod";
-import { fail, getClientIp, ok } from "@/lib/api-response";
-import { createReport } from "@/lib/queries/rooms";
-import { REPORTABLE_STATUSES } from "@/types";
 import { createHash } from "node:crypto";
+import { fail, getClientIp, ok } from "@/lib/api-response";
+import { notifySubscribers } from "@/lib/email";
+import { createReport, getRoom, isDuplicateReport, roomExists } from "@/lib/queries/rooms";
+import { rateLimit } from "@/lib/rate-limit";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { reportBodySchema, uuidSchema } from "@/lib/validation";
 
-const reportSchema = z.object({
-  status: z.enum(REPORTABLE_STATUSES),
-  turnstileToken: z.string().trim().min(1),
-});
+const DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
 
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) return fail("NOT_FOUND", "Room not found.", 404);
 
-async function verifyTurnstile(_token: string, _ip: string): Promise<boolean> {
-  return !process.env.TURNSTILE_SECRET_KEY;
-}
+  const body = await request.json().catch(() => null);
+  const parsed = reportBodySchema.safeParse(body);
+  if (!parsed.success) return fail("VALIDATION_ERROR", "Choose available, occupied or unavailable.", 400);
 
-function rateLimit(key: string, limit: number, windowMs: number): boolean {
-  const now = Date.now();
-  const bucket = rateBuckets.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
+  const ip = getClientIp(request);
+  if (!rateLimit(`report:${ip}`, 5, 60_000)) {
+    return fail("RATE_LIMITED", "Too many reports. Wait a minute and try again.", 429);
   }
-  if (bucket.count >= limit) return false;
-  bucket.count++;
-  return true;
-}
+  if (!(await verifyTurnstile(parsed.data.turnstileToken, ip))) {
+    return fail("TURNSTILE_FAILED", "Verification failed. Complete the check and try again.", 403);
+  }
 
-export async function POST(
-  request: Request,
-  context: RouteContext<"/api/rooms/[id]/reports">,
-) {
   try {
-    const { id } = await context.params;
-    const parsedBody = reportSchema.safeParse(await request.json());
-    if (!parsedBody.success) {
-      return fail("VALIDATION_ERROR", "Invalid report", 400);
+    if (!(await roomExists(id))) return fail("NOT_FOUND", "Room not found.", 404);
+
+    const reporterHash = createHash("sha256")
+      .update(`${ip}|${process.env.TURNSTILE_SECRET_KEY ?? "campusspace"}`)
+      .digest("hex");
+    if (await isDuplicateReport(id, reporterHash, DUPLICATE_WINDOW_MS)) {
+      return fail("DUPLICATE_REPORT", "You reported this room in the last 2 minutes.", 409);
     }
-    const ip = getClientIp(request);
-    if (!await verifyTurnstile(parsedBody.data.turnstileToken, ip)) {
-      return fail("TURNSTILE_FAILED", "Turnstile verification failed", 403);
+
+    await createReport(id, parsed.data.status, reporterHash);
+    if (parsed.data.status === "available") {
+      notifySubscribers(id).catch((err) => console.error("notifySubscribers", err));
     }
-    if (!rateLimit(`report:${ip}`, 5, 60_000)) {
-      return fail("RATE_LIMITED", "Too many reports", 429);
-    }
-    const reporterHash = createHash("sha256").update(ip).digest("hex");
-    const room = await createReport(id, parsedBody.data.status, reporterHash);
-    if (!room) return fail("NOT_FOUND", "Room not found", 404);
-    return ok({ room });
-  } catch (error) {
-    if (error instanceof Error && error.message === "DUPLICATE_REPORT") {
-      return fail("DUPLICATE_REPORT", "Duplicate report submitted too recently", 409);
-    }
-    return fail("SERVER_ERROR", "Something went wrong", 500);
+
+    const result = await getRoom(id);
+    return ok({ room: result!.room }, { status: 201 });
+  } catch (err) {
+    console.error("POST /api/rooms/[id]/reports", err);
+    return fail("SERVER_ERROR", "Couldn't save your report. Try again in a moment.", 500);
   }
 }

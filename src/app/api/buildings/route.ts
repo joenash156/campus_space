@@ -1,12 +1,13 @@
 import { fail, ok } from "@/lib/api-response";
-import { listBuildings } from "@/lib/queries/rooms";
+import { listBuildingSummaries } from "@/lib/queries/rooms";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    return ok(await listBuildings());
-  } catch {
-    return fail("SERVER_ERROR", "Something went wrong", 500);
+    return ok(await listBuildingSummaries());
+  } catch (err) {
+    console.error("GET /api/buildings", err);
+    return fail("SERVER_ERROR", "Couldn't load buildings. Try again in a moment.", 500);
   }
 }

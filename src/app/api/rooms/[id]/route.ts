@@ -1,21 +1,18 @@
-import { z } from "zod";
 import { fail, ok } from "@/lib/api-response";
 import { getRoom } from "@/lib/queries/rooms";
+import { uuidSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  _request: Request,
-  context: RouteContext<"/api/rooms/[id]">,
-) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) return fail("NOT_FOUND", "Room not found.", 404);
   try {
-    const { id } = await context.params;
-    const parsed = z.string().trim().min(1).safeParse(id);
-    if (!parsed.success) return fail("VALIDATION_ERROR", "Invalid room id", 400);
-    const result = await getRoom(parsed.data);
-    if (!result) return fail("NOT_FOUND", "Room not found", 404);
+    const result = await getRoom(id);
+    if (!result) return fail("NOT_FOUND", "Room not found.", 404);
     return ok(result);
-  } catch {
-    return fail("SERVER_ERROR", "Something went wrong", 500);
+  } catch (err) {
+    console.error("GET /api/rooms/[id]", err);
+    return fail("SERVER_ERROR", "Couldn't load this room. Try again in a moment.", 500);
   }
 }

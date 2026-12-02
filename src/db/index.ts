@@ -1,16 +1,28 @@
-import mysql from "mysql2/promise";
+import "server-only";
 import { drizzle } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import * as schema from "./schema";
 
-const globalForDb = globalThis as unknown as { campusSpacePool?: mysql.Pool };
+// Reuse a single small pool across hot reloads and warm serverless invocations.
+const globalForDb = globalThis as unknown as { __campusPool?: mysql.Pool };
 
-export const pool = process.env.DATABASE_URL
-  ? globalForDb.campusSpacePool ??
-    (globalForDb.campusSpacePool = mysql.createPool({
-      uri: process.env.DATABASE_URL,
-      connectionLimit: 10,
-      enableKeepAlive: true,
-    }))
-  : null;
+function createPool(): mysql.Pool {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set");
+  return mysql.createPool({
+    uri: url,
+    connectionLimit: 5,
+    maxIdle: 5,
+    idleTimeout: 60_000,
+    enableKeepAlive: true,
+    timezone: "Z",
+    // Managed MySQL (PlanetScale, TiDB, Aiven) requires TLS: set DATABASE_SSL=true in production.
+    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+  });
+}
 
-export const db = pool ? drizzle(pool, { schema, mode: "default" }) : null;
+const pool = globalForDb.__campusPool ?? createPool();
+if (process.env.NODE_ENV !== "production") globalForDb.__campusPool = pool;
+
+export const db = drizzle(pool, { schema, mode: "default" });
+export { schema };

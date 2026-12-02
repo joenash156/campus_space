@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     return ok(await getStats());
-  } catch {
-    return fail("SERVER_ERROR", "Something went wrong", 500);
+  } catch (err) {
+    console.error("GET /api/stats", err);
+    return fail("SERVER_ERROR", "Couldn't load campus stats.", 500);
   }
 }

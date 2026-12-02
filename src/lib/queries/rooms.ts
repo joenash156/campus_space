@@ -1,147 +1,193 @@
-import { and, asc, desc, eq, gte, inArray, like, or, sql } from "drizzle-orm";
+import "server-only";
+import { and, asc, count, desc, eq, gte, like, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { availabilityReports, buildings, rooms } from "@/db/schema";
 import { applyFreshness, FRESH_MS } from "@/lib/freshness";
 import type {
   AvailabilityReport,
   Building,
+  BuildingSummary,
   DashboardStats,
-  Facility,
   ReportableStatus,
   Room,
   RoomFilters,
-  RoomType,
-  AvailabilityStatus,
 } from "@/types";
 
-function requireDb() {
-  if (!db) throw new Error("DATABASE_URL is not configured");
-  return db;
-}
+const roomSelect = {
+  id: rooms.id,
+  buildingId: rooms.buildingId,
+  buildingName: buildings.name,
+  name: rooms.name,
+  roomType: rooms.roomType,
+  floor: rooms.floor,
+  capacity: rooms.capacity,
+  facilities: rooms.facilities,
+  rawStatus: rooms.availabilityStatus,
+  source: rooms.statusSource,
+  lastReportedAt: rooms.lastReportedAt,
+};
 
-function toRoom(row: typeof rooms.$inferSelect & { buildingName: string }): Room {
-  const freshness = applyFreshness(row.availabilityStatus, row.lastReportedAt);
+type RoomRow = {
+  id: string;
+  buildingId: string;
+  buildingName: string;
+  name: string;
+  roomType: Room["roomType"];
+  floor: number;
+  capacity: number;
+  facilities: Room["facilities"] | string;
+  rawStatus: Room["rawStatus"];
+  source: Room["source"];
+  lastReportedAt: Date | null;
+};
+
+function toRoom(row: RoomRow, now = new Date()): Room {
+  const { status, isStale } = applyFreshness(row.rawStatus, row.lastReportedAt, now);
+  const facilities = typeof row.facilities === "string" ? JSON.parse(row.facilities) : row.facilities;
   return {
     id: row.id,
     buildingId: row.buildingId,
     buildingName: row.buildingName,
     name: row.name,
-    roomType: row.roomType as RoomType,
+    roomType: row.roomType,
     floor: row.floor,
     capacity: row.capacity,
-    facilities: row.facilities as Facility[],
-    status: freshness.status,
-    rawStatus: row.availabilityStatus as AvailabilityStatus,
-    isStale: freshness.isStale,
-    source: row.statusSource,
-    lastReportedAt: row.lastReportedAt?.toISOString() ?? null,
+    facilities: Array.isArray(facilities) ? facilities : [],
+    status,
+    rawStatus: row.rawStatus,
+    isStale,
+    source: row.source,
+    lastReportedAt: row.lastReportedAt ? row.lastReportedAt.toISOString() : null,
   };
 }
 
-export async function listBuildings(): Promise<Building[]> {
-  const rows = await requireDb().select().from(buildings).orderBy(asc(buildings.name));
-  return rows.map(({ id, name, description, location }) => ({ id, name, description, location }));
-}
+/** Status order for sorting: free rooms first, unknown next, busy last. */
+const STATUS_RANK: Record<Room["status"], number> = { available: 0, unknown: 1, unavailable: 2, occupied: 3 };
 
 export async function listRooms(filters: RoomFilters = {}): Promise<Room[]> {
-  const conditions = [];
-  if (filters.q) conditions.push(or(like(rooms.name, `%${filters.q}%`), like(buildings.name, `%${filters.q}%`)));
-  if (filters.buildingId) conditions.push(eq(rooms.buildingId, filters.buildingId));
-  if (filters.roomType) conditions.push(eq(rooms.roomType, filters.roomType));
-  if (filters.minCapacity) conditions.push(gte(rooms.capacity, filters.minCapacity));
-  if (filters.facilities?.length) {
-    for (const facility of filters.facilities) {
-      conditions.push(sql`JSON_CONTAINS(${rooms.facilities}, ${JSON.stringify(facility)}, '$')`);
-    }
+  const where: SQL[] = [];
+  if (filters.buildingId) where.push(eq(rooms.buildingId, filters.buildingId));
+  if (filters.roomType) where.push(eq(rooms.roomType, filters.roomType));
+  if (filters.minCapacity) where.push(gte(rooms.capacity, filters.minCapacity));
+  if (filters.q) {
+    const term = `%${filters.q.replace(/[%_\\]/g, "\\$&")}%`;
+    const match = or(like(rooms.name, term), like(buildings.name, term));
+    if (match) where.push(match);
   }
 
-  const rows = await requireDb()
-    .select({ room: rooms, buildingName: buildings.name })
+  const rows = await db
+    .select(roomSelect)
     .from(rooms)
     .innerJoin(buildings, eq(rooms.buildingId, buildings.id))
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(where.length ? and(...where) : undefined)
     .orderBy(asc(buildings.name), asc(rooms.name));
 
-  const mapped = rows.map(({ room, buildingName }) => toRoom({ ...room, buildingName }));
-  if (filters.status) return mapped.filter((room) => room.status === filters.status);
-  return mapped;
+  const now = new Date();
+  // Facilities (JSON) and effective status (freshness rule) are filtered in memory:
+  // the room set is small and status depends on the current time.
+  return rows
+    .map((r) => toRoom(r as RoomRow, now))
+    .filter((r) => !filters.facilities?.length || filters.facilities.every((f) => r.facilities.includes(f)))
+    .filter((r) => !filters.status || r.status === filters.status)
+    .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
 }
 
 export async function getRoom(id: string): Promise<{ room: Room; reports: AvailabilityReport[] } | null> {
-  const row = await requireDb()
-    .select({ room: rooms, buildingName: buildings.name })
+  const [row] = await db
+    .select(roomSelect)
     .from(rooms)
     .innerJoin(buildings, eq(rooms.buildingId, buildings.id))
     .where(eq(rooms.id, id))
     .limit(1);
-  if (!row[0]) return null;
+  if (!row) return null;
 
-  const reportRows = await requireDb()
-    .select()
+  const reports = await db
+    .select({
+      id: availabilityReports.id,
+      roomId: availabilityReports.roomId,
+      reportedStatus: availabilityReports.reportedStatus,
+      reportedAt: availabilityReports.reportedAt,
+    })
     .from(availabilityReports)
     .where(eq(availabilityReports.roomId, id))
     .orderBy(desc(availabilityReports.reportedAt))
     .limit(10);
+
   return {
-    room: toRoom({ ...row[0].room, buildingName: row[0].buildingName }),
-    reports: reportRows.map((report) => ({
-      id: report.id,
-      roomId: report.roomId,
-      reportedStatus: report.reportedStatus,
-      reportedAt: report.reportedAt.toISOString(),
-    })),
+    room: toRoom(row as RoomRow),
+    reports: reports.map((r) => ({ ...r, reportedAt: r.reportedAt.toISOString() })),
   };
+}
+
+export async function listBuildings(): Promise<Building[]> {
+  return db
+    .select({
+      id: buildings.id,
+      name: buildings.name,
+      description: buildings.description,
+      location: buildings.location,
+    })
+    .from(buildings)
+    .orderBy(asc(buildings.name));
+}
+
+/** Buildings with live counts, for the campus directory. */
+export async function listBuildingSummaries(): Promise<BuildingSummary[]> {
+  const [all, roomList] = await Promise.all([listBuildings(), listRooms()]);
+  return all.map((b) => {
+    const inBuilding = roomList.filter((r) => r.buildingId === b.id);
+    return {
+      ...b,
+      totalRooms: inBuilding.length,
+      availableRooms: inBuilding.filter((r) => r.status === "available").length,
+    };
+  });
 }
 
 export async function getStats(): Promise<DashboardStats> {
-  const recentCutoff = new Date(Date.now() - FRESH_MS);
-  const [totals, recent] = await Promise.all([
-    requireDb().select({
-      total: sql<number>`COUNT(*)`,
-      available: sql<number>`SUM(CASE WHEN ${rooms.availabilityStatus} = 'available' THEN 1 ELSE 0 END)`,
-      occupied: sql<number>`SUM(CASE WHEN ${rooms.availabilityStatus} = 'occupied' THEN 1 ELSE 0 END)`,
-    }).from(rooms),
-    requireDb().select({ count: sql<number>`COUNT(*)` })
+  const [roomList, [recent]] = await Promise.all([
+    listRooms(),
+    db
+      .select({ n: count() })
       .from(availabilityReports)
-      .where(gte(availabilityReports.reportedAt, recentCutoff)),
+      .where(gte(availabilityReports.reportedAt, new Date(Date.now() - FRESH_MS))),
   ]);
   return {
-    total: Number(totals[0]?.total ?? 0),
-    available: Number(totals[0]?.available ?? 0),
-    occupied: Number(totals[0]?.occupied ?? 0),
-    recentlyReported: Number(recent[0]?.count ?? 0),
+    total: roomList.length,
+    available: roomList.filter((r) => r.status === "available").length,
+    occupied: roomList.filter((r) => r.status === "occupied").length,
+    recentlyReported: recent?.n ?? 0,
   };
 }
 
-export async function createReport(
-  roomId: string,
-  status: ReportableStatus,
-  reporterHash: string,
-): Promise<Room | null> {
-  const database = requireDb();
-  const existingRoom = await database.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
-  if (!existingRoom[0]) return null;
+export async function roomExists(id: string): Promise<boolean> {
+  const [row] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, id)).limit(1);
+  return Boolean(row);
+}
 
-  const cutoff = new Date(Date.now() - 2 * 60 * 1000);
-  const duplicate = await database.select({ id: availabilityReports.id })
+/** Returns true if this reporter already reported this room within `windowMs`. */
+export async function isDuplicateReport(roomId: string, reporterHash: string, windowMs: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: availabilityReports.id })
     .from(availabilityReports)
-    .where(and(
-      eq(availabilityReports.roomId, roomId),
-      eq(availabilityReports.reporterHash, reporterHash),
-      gte(availabilityReports.reportedAt, cutoff),
-    ))
+    .where(
+      and(
+        eq(availabilityReports.roomId, roomId),
+        eq(availabilityReports.reporterHash, reporterHash),
+        gte(availabilityReports.reportedAt, new Date(Date.now() - windowMs)),
+      ),
+    )
     .limit(1);
-  if (duplicate[0]) throw new Error("DUPLICATE_REPORT");
+  return Boolean(row);
+}
 
-  await database.transaction(async (tx) => {
-    await tx.insert(availabilityReports).values({ roomId, reportedStatus: status, reporterHash });
-    await tx.update(rooms).set({
-      availabilityStatus: status,
-      statusSource: "student_report",
-      lastReportedAt: new Date(),
-    }).where(eq(rooms.id, roomId));
+export async function createReport(roomId: string, status: ReportableStatus, reporterHash: string): Promise<void> {
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx.insert(availabilityReports).values({ roomId, reportedStatus: status, reportedAt: now, reporterHash });
+    await tx
+      .update(rooms)
+      .set({ availabilityStatus: status, statusSource: "student_report", lastReportedAt: now })
+      .where(eq(rooms.id, roomId));
   });
-
-  const details = await getRoom(roomId);
-  return details?.room ?? null;
 }

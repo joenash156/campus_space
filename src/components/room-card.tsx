@@ -1,112 +1,67 @@
+import { Users } from "lucide-react";
 import Link from "next/link";
-import {
-  formatFacility,
-  formatRelativeTime,
-  formatRoomType,
-  type Facility,
-  type Room,
-} from "@/lib/client-api";
-import { Badge } from "./ui/badge";
-import { Card } from "./ui/card";
-import { StatusBadge } from "./ui/status-badge";
-import {
-  ArrowRightIcon,
-  Building2Icon,
-  ClockIcon,
-  LayersIcon,
-  MonitorIcon,
-  PlugZapIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-  WifiIcon,
-  WindIcon,
-} from "./ui/icons";
+import { floorLabel, ROOM_TYPE_LABEL, statusProvenance } from "@/lib/format";
+import { timeAgo } from "@/lib/freshness";
+import type { Room } from "@/types";
+import { FacilityIcons } from "./facility-icons";
+import { DoorLight, StatusBadge } from "./status";
 
-interface RoomCardProps {
-  room: Room;
-}
-
-const FACILITY_ICONS: Record<Facility, React.ComponentType<{ className?: string }>> = {
-  wifi: WifiIcon,
-  computers: MonitorIcon,
-  air_conditioning: WindIcon,
-  power_outlets: PlugZapIcon,
-};
-
-export function RoomCard({ room }: RoomCardProps) {
+export function RoomCard({ room, now }: { room: Room; now: Date }) {
   return (
     <Link
       href={`/rooms/${room.id}`}
-      className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+      className="group flex gap-4 rounded-[var(--radius-placard)] border border-line bg-placard p-4 pr-4 transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-[0_10px_28px_-16px_rgb(23_33_29/0.28)]"
     >
-      <Card className="flex h-full flex-col justify-between p-5 transition-all duration-150 group-hover:border-blue-300 group-hover:shadow-md">
-        <div>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="truncate text-base font-semibold text-slate-900 transition-colors group-hover:text-blue-700">
-                {room.name}
-              </h3>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                <Building2Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{room.buildingName}</span>
-                <span aria-hidden="true">&middot;</span>
-                <span className="inline-flex shrink-0 items-center gap-1">
-                  <LayersIcon className="h-3 w-3 text-slate-400" />
-                  Floor {room.floor}
-                </span>
-              </p>
-            </div>
-            <StatusBadge status={room.status} isStale={room.isStale} className="shrink-0" />
+      <DoorLight status={room.status} className="w-1.5 self-stretch" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="truncate text-[19px] font-extrabold leading-tight tracking-[-0.01em] transition-colors group-hover:text-sign">
+              {room.name}
+            </h3>
+            <p className="mt-0.5 truncate text-sm text-ink-soft">
+              {room.buildingName}, {floorLabel(room.floor).toLowerCase()}
+            </p>
           </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{formatRoomType(room.roomType)}</Badge>
-            <Badge variant="subtle">
-              <UsersIcon className="h-3 w-3 text-slate-500" />
-              {room.capacity} seats
-            </Badge>
-            {room.isStale ? (
-              <Badge variant="subtle" className="text-slate-600">
-                Unverified
-              </Badge>
-            ) : room.source === "student_report" ? (
-              <Badge variant="info">Student-reported</Badge>
-            ) : room.source === "official" ? (
-              <Badge variant="outline" className="border-emerald-200 bg-emerald-50/70 text-emerald-700">
-                <ShieldCheckIcon className="h-3 w-3" />
-                Verified
-              </Badge>
-            ) : null}
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {room.facilities.map((facility) => {
-              const Icon = FACILITY_ICONS[facility];
-              return (
-                <span
-                  key={facility}
-                  title={formatFacility(facility)}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600"
-                >
-                  <Icon className="h-3 w-3 text-slate-500" />
-                  <span>{formatFacility(facility)}</span>
-                </span>
-              );
-            })}
-          </div>
+          <StatusBadge status={room.status} />
         </div>
-
-        <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <ClockIcon className="h-3.5 w-3.5 text-slate-400" />
-            {formatRelativeTime(room.lastReportedAt)}
-          </span>
-          <span className="inline-flex items-center gap-1 font-medium text-blue-600 transition-transform group-hover:translate-x-0.5">
-            View details
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </span>
+        <p className="text-[13px] text-ink-faint" suppressHydrationWarning>
+          {statusProvenance(room, timeAgo(room.lastReportedAt, now))}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-2.5">
+          <div className="flex items-center gap-3 text-sm text-ink-soft">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+              <Users className="size-4 text-ink-soft" strokeWidth={1.75} aria-hidden />
+              <span className="tabular">{room.capacity}</span>
+              <span className="sr-only">seats</span>
+            </span>
+            <span>{ROOM_TYPE_LABEL[room.roomType]}</span>
+          </div>
+          <FacilityIcons facilities={room.facilities} />
         </div>
-      </Card>
+      </div>
     </Link>
+  );
+}
+
+export function RoomCardSkeleton() {
+  return (
+    <div aria-hidden className="flex gap-4 rounded-[var(--radius-placard)] border border-line bg-placard p-4">
+      <div className="w-1.5 self-stretch rounded-full bg-line" />
+      <div className="flex flex-1 flex-col gap-3">
+        <div className="flex justify-between gap-3">
+          <div className="space-y-2">
+            <div className="h-5 w-40 animate-pulse rounded bg-line/70" />
+            <div className="h-4 w-28 animate-pulse rounded bg-line/50" />
+          </div>
+          <div className="h-6 w-20 animate-pulse rounded-full bg-line/60" />
+        </div>
+        <div className="h-3.5 w-48 animate-pulse rounded bg-line/50" />
+        <div className="flex justify-between border-t border-line pt-3">
+          <div className="h-5 w-32 animate-pulse rounded bg-line/50" />
+          <div className="h-5 w-20 animate-pulse rounded bg-line/50" />
+        </div>
+      </div>
+    </div>
   );
 }

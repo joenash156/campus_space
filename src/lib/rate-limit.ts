@@ -1,22 +1,21 @@
-/** In-memory sliding-window limiter. Counts are isolated to each serverless instance. */
-const requests = new Map<string, number[]>();
+import "server-only";
+
+// In-memory sliding window. Good enough for the MVP: on serverless each
+// instance keeps its own window, so limits are per instance, not global.
+const hits = new Map<string, number[]>();
 
 export function rateLimit(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
-  const cutoff = now - windowMs;
-
-  // Remove expired timestamps and empty keys to keep the instance-local map bounded.
-  for (const [storedKey, timestamps] of requests) {
-    const active = timestamps.filter((timestamp) => timestamp > cutoff);
-    if (active.length === 0) requests.delete(storedKey);
-    else if (active.length !== timestamps.length) requests.set(storedKey, active);
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= limit) {
+    hits.set(key, recent);
+    return false;
   }
+  recent.push(now);
+  hits.set(key, recent);
 
-  if (limit <= 0 || windowMs <= 0) return false;
-  const timestamps = requests.get(key) ?? [];
-  if (timestamps.length >= limit) return false;
-
-  timestamps.push(now);
-  requests.set(key, timestamps);
+  if (hits.size > 5000) {
+    for (const [k, times] of hits) if (!times.some((t) => now - t < windowMs)) hits.delete(k);
+  }
   return true;
 }
